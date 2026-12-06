@@ -1,77 +1,93 @@
 # Waste Classification with YOLO-cls (MWCD)
 
-Klasifikasi 9 kelas sampah dari gambar menggunakan YOLO mode classify yang dilatih dengan transfer learning pada Merged Waste Classification Dataset (MWCD). Praproses memakai OpenCV. Proyek ini bukan object detection dan tidak memakai layanan AI pihak ketiga.
+Sistem klasifikasi 9 kelas sampah berbasis **YOLO mode classify (`yolov8n-cls`)** dengan transfer learning pada *Merged Waste Classification Dataset (MWCD)*, praproses OpenCV, layanan inferensi **FastAPI `/v1`** (ONNX Runtime CPU), dan demo **Streamlit** (Unggah Gambar, Kamera Real-time, Panduan Pemilahan, serta Riwayat Deteksi). Proyek ini bukan object detection dan tidak memakai layanan AI pihak ketiga.
 
-Panduan menjalankan: [`docs/PANDUAN_MENJALANKAN.md`](docs/PANDUAN_MENJALANKAN.md). Dokumen rancangan: [`docs/RANCANGAN.md`](docs/RANCANGAN.md). Rancangan kamera real-time: [`docs/RANCANGAN_REALTIME.md`](docs/RANCANGAN_REALTIME.md). Kontrak dan aturan kerja: [`AGENTS.md`](AGENTS.md).
+---
 
-## Status
+## Cara Cepat Menjalankan (Tanpa Training Ulang)
 
-Tahap fondasi, pipeline data, dan modul training selesai. Dataset mentah di `data/raw/` (35.168 gambar) sudah melalui audit, deduplikasi perceptual hash, dan split stratified 70/15/15 seed 42 menjadi 30.644 gambar. Hasil olahan ada di `data/processed/` (tidak di-commit), bersama `splits.csv` dan `dedup_removed.csv`; ringkasan audit ada di `results/data_audit.csv` dan `results/class_distribution.png`. Smoke test training 1 epoch pada 0,5% data berhasil dijalankan di CPU (1,31 menit; metrik smoke bukan hasil evaluasi). Baseline penuh belum dijalankan; model final, metrik, dan API masih belum ada, sehingga semua nilai evaluasi tetap `null`.
+> **Cukup CPU biasa!** Anda **tidak perlu mengunduh dataset 35 ribu gambar** dan **tidak perlu training ulang** — cukup salin file **`models/model.onnx`** hasil pelatihan Baseline E1.
 
-## Persyaratan
+1. **Siapkan `.venv` (Python 3.11 / 3.12) & pasang library:**
+   ```powershell
+   py -3.11 -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
+   ```
+2. **Salin model:** letakkan file `model.onnx` (dibagikan tim via WA/Drive karena di-ignore Git) ke `models/model.onnx`.
+3. **Terminal 1 — Jalankan API FastAPI `/v1`:**
+   ```powershell
+   uvicorn src.api.main:app --reload --port 8000
+   ```
+4. **Terminal 2 — Jalankan Demo Streamlit:**
+   ```powershell
+   streamlit run app/streamlit_app.py
+   ```
 
-- Python 3.10+
-- GPU opsional (disarankan untuk training; Colab/Kaggle dapat dipakai)
+Panduan lengkap langkah demi langkah (termasuk langkah opsional re-training dari nol) ada di [`docs/setup-and-run.md`](docs/setup-and-run.md).
 
-## Menjalankan
+---
 
-Panduan lengkap ada di [`docs/PANDUAN_MENJALANKAN.md`](docs/PANDUAN_MENJALANKAN.md). Jalankan semua perintah dari root repository dengan virtual environment aktif.
+## Dokumentasi Proyek
 
-```bash
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
+| Dokumen | Isi |
+| --- | --- |
+| [`docs/setup-and-run.md`](docs/setup-and-run.md) | Panduan utama instalasi & menjalankan dengan `models/model.onnx` (+ bagian opsional re-training) |
+| [`docs/architecture.md`](docs/architecture.md) | Arsitektur end-to-end, peta file `src/` & `app/`, dan hasil aktual Baseline E1 |
+| [`docs/api-contract.md`](docs/api-contract.md) | Spesifikasi 5 endpoint FastAPI `/v1`, skema JSON, dan format error seragam |
+| [`docs/realtime-camera.md`](docs/realtime-camera.md) | Panduan fitur Kamera Real-time (Live OpenCV vs Snapshot), `detect_object_bbox`, validasi 70%, panduan 9 kelas, & ekspor CSV |
+| [`docs/git-workflow.md`](docs/git-workflow.md) | Alur branch, commit, pull request, dan daftar file yang tidak di-commit |
+| [`docs/troubleshooting.md`](docs/troubleshooting.md) | Solusi masalah umum (Python 3.13 vs 3.11, `pytest`, `ExecutionPolicy`, `503 MODEL_NOT_LOADED`, webcam) |
+| [`AGENTS.md`](AGENTS.md) | Sumber kebenaran kontrak proyek, aturan kerja, dan Definition of Done |
+| [`docs/RANCANGAN.md`](docs/RANCANGAN.md) | Dokumen rancangan awal & pembagian peran tim |
+| [`docs/RANCANGAN_REALTIME.md`](docs/RANCANGAN_REALTIME.md) | Rancangan fitur kamera real-time |
+
+---
+
+## Status & Hasil Aktual Baseline E1
+
+Pipeline data, training Baseline E1, evaluasi + ekspor ONNX, API FastAPI `/v1`, dan demo Streamlit real-time sudah selesai diimplementasikan dan terverifikasi.
+
+- **Dataset olahan:** 35.168 gambar mentah → **30.644 gambar bersih** setelah deduplikasi perceptual hash (split stratified 70/15/15 seed `42`: train 21.450, val 4.597, test 4.597).
+- **Baseline E1 (`E1_yolov8n-cls_224_baseline`, 50 epoch, `val` 4.597 gambar):**
+  - `val_acc`: **95,93%** (`0.959321`)
+  - `val_macro_f1`: **0,9477** (`0.947748`)
+  - `min_class_f1`: **0,8884** (kelas terendah: `trash`)
+  - Inferensi ONNX (CPU): **8,30 ms** (`1×3×224×224` → `1×9`)
+- **Evaluasi final:** `test` set (terkunci) dan uji `realworld` masih **`null`** hingga pemilihan model final.
+
+---
+
+## Verifikasi Lokal
+
+```powershell
 ruff check .
 black --check .
-pytest -q
-python -m src.data.prepare_data --config configs/data.yaml --root .
+python -m pytest -q
 ```
 
-Smoke test training tanpa menulis `results/experiments.csv`:
+---
 
-```bash
-python -m src.train.train --config configs/train.yaml --root . --run-id E0_smoke_ulang_yolov8n-cls_224 --epochs 1 --fraction 0.005 --batch 8 --no-record
-```
-
-Baseline E1 memakai konfigurasi `configs/train.yaml` dan memerlukan konfirmasi karena estimasinya 9–10 jam di CPU:
-
-```bash
-python -m src.train.train --config configs/train.yaml --root .
-```
-
-API FastAPI dan demo Streamlit belum bisa dijalankan karena modulnya belum diimplementasikan.
-
-## Konfigurasi
-
-| File | Isi |
-| --- | --- |
-| `configs/data.yaml` | seed, lokasi dataset, 9 kelas, rasio split, praproses, deduplikasi |
-| `configs/train.yaml` | run ID, model, hyperparameter, output training |
-| `configs/api.yaml` | alamat server, lokasi model, batas upload, `top_k` |
-
-Semua parameter dibaca dari berkas tersebut, bukan di-hard-code di kode.
-
-## Struktur
+## Struktur Singkat
 
 ```text
-configs/   konfigurasi YAML
-data/      dataset mentah, hasil olahan, foto dunia nyata (tidak di-commit)
-notebooks/ eksplorasi
-src/data/  deduplikasi, praproses, split
-src/train/ training YOLO-cls
-src/eval/  metrik, confusion matrix, ekspor
-src/api/   FastAPI v1
-src/utils/ seed, logging, I/O
-app/       demo Streamlit
-models/    best.pt, model.onnx, model_card.json (tidak di-commit)
-results/   experiments.csv, CHANGELOG.md, grafik, log
-tests/     pytest
-docs/      rancangan, kontrak API, laporan, slide
+configs/   konfigurasi YAML (data.yaml, train.yaml, api.yaml)
+data/      dataset mentah, olahan, dan foto dunia nyata (tidak di-commit)
+src/       pipeline data, training, evaluasi/ONNX, API FastAPI v1, utilitas
+app/       demo Streamlit (Upload, Kamera Real-time, Panduan Pemilahan, Riwayat CSV)
+models/    model.onnx, best.pt, model_card.json (bobot tidak di-commit)
+results/   experiments.csv, data_audit.csv, grafik, evaluasi
+tests/     unit test & kontrak API (pytest)
+docs/      dokumentasi teknis, kontrak API, panduan setup, troubleshooting
 ```
 
-## Kontrak ringkas
+---
 
-Kelas dengan urutan indeks tetap: `battery`, `cardboard`, `glass`, `metal`, `organic`, `paper`, `plastic`, `textile`, `trash`. API memakai prefix `/v1` dengan endpoint `/health`, `/classes`, `/model`, `/predict`, `/predict/batch`. Detail lengkap ada di `AGENTS.md` bagian 8.
+## Kontrak Ringkas
+
+Urutan 9 kelas tetap (abjad): `battery`, `cardboard`, `glass`, `metal`, `organic`, `paper`, `plastic`, `textile`, `trash`. API memakai prefix `/v1` dengan endpoint `/health`, `/classes`, `/model`, `/predict`, dan `/predict/batch`. Detail lengkap ada di [`docs/api-contract.md`](docs/api-contract.md) dan [`AGENTS.md`](AGENTS.md).
+
+---
 
 ## Sitasi Dataset
 
