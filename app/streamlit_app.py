@@ -10,7 +10,6 @@ import time
 from typing import Any
 
 import cv2
-import numpy as np
 import requests
 import streamlit as st
 import yaml
@@ -67,12 +66,6 @@ WASTE_GUIDANCE: dict[str, dict[str, str]] = {
         "tong": "🔴 Tempat Sampah Merah (B3 / E-Waste)",
         "tindakan": "JANGAN dibuang ke tempat sampah biasa atau dibakar. Tutup kutub baterai dengan selotip dan serahkan ke dropbox limbah B3.",
         "daur_ulang": "Khusus (Pengolahan Limbah B3)",
-    },
-    "e-waste": {
-        "kategori": "B3 (Limbah Elektronik)",
-        "tong": "🔴 Tempat Sampah Merah (B3 / E-Waste)",
-        "tindakan": "Jangan dibongkar sembarangan. Kumpulkan ke fasilitas pengumpulan e-waste resmi untuk ekstraksi komponen aman.",
-        "daur_ulang": "Khusus (Fasilitas E-Waste)",
     },
     "trash": {
         "kategori": "Residu (Sulit Didaur Ulang)",
@@ -200,107 +193,6 @@ def predict_image(
     return dict(response.json())
 
 
-def detect_object_bbox(frame: np.ndarray) -> tuple[int, int, int, int]:
-    """Detect primary foreground object bounding box in frame using edge/contour analysis."""
-    h, w = frame.shape[:2]
-    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-    blurred = cv2.GaussianBlur(gray, (7, 7), 0)
-
-    # Deteksi tepi objek menggunakan Canny + morfologi dilasi agar kontur menyatu
-    edges = cv2.Canny(blurred, 40, 130)
-    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (15, 15))
-    closed = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, kernel)
-
-    contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-
-    # Cari kontur terbesar yang berada di sekitar area tengah layar
-    best_box: tuple[int, int, int, int] | None = None
-    best_score = 0.0
-    frame_area = float(h * w)
-    center_x, center_y = w / 2.0, h / 2.0
-
-    for cnt in contours:
-        x, y, bw, bh = cv2.boundingRect(cnt)
-        area = float(bw * bh)
-        # Abaikan noise terlalu kecil (< 3%) atau hampir memenuhi seluruh layar (> 85%)
-        if area < frame_area * 0.03 or area > frame_area * 0.85:
-            continue
-
-        obj_cx = x + bw / 2.0
-        obj_cy = y + bh / 2.0
-        dist = ((obj_cx - center_x) ** 2 + (obj_cy - center_y) ** 2) ** 0.5
-        max_dist = (center_x**2 + center_y**2) ** 0.5
-        center_weight = max(0.1, 1.0 - (dist / max_dist))
-
-        score = area * center_weight
-        if score > best_score:
-            best_score = score
-            pad = 15
-            x1 = max(0, x - pad)
-            y1 = max(0, y - pad)
-            x2 = min(w, x + bw + pad)
-            y2 = min(h, y + bh + pad)
-            best_box = (x1, y1, x2, y2)
-
-    if best_box is not None:
-        return best_box
-
-    # Fallback: kotak fokus tengah default jika latar sangat ramai/tidak kontras
-    box_w = int(w * 0.55)
-    box_h = int(h * 0.65)
-    x1 = (w - box_w) // 2
-    y1 = (h - box_h) // 2
-    return (x1, y1, x1 + box_w, y1 + box_h)
-
-
-def draw_yolo_style_box(
-    frame: np.ndarray,
-    bbox: tuple[int, int, int, int],
-    label: str,
-    color: tuple[int, int, int],
-) -> np.ndarray:
-    """Draw a YOLO-style bounding box with a filled label tag above the box."""
-    x1, y1, x2, y2 = bbox
-    annotated = frame.copy()
-
-    # Garis kotak utama
-    cv2.rectangle(annotated, (x1, y1), (x2, y2), color, 3)
-
-    # Sudut tebal (corner accents) agar terlihat modern
-    corner_len = min(25, (x2 - x1) // 4, (y2 - y1) // 4)
-    cv2.line(annotated, (x1, y1), (x1 + corner_len, y1), color, 6)
-    cv2.line(annotated, (x1, y1), (x1, y1 + corner_len), color, 6)
-    cv2.line(annotated, (x2, y1), (x2 - corner_len, y1), color, 6)
-    cv2.line(annotated, (x2, y1), (x2, y1 + corner_len), color, 6)
-    cv2.line(annotated, (x1, y2), (x1 + corner_len, y2), color, 6)
-    cv2.line(annotated, (x1, y2), (x1, y2 - corner_len), color, 6)
-    cv2.line(annotated, (x2, y2), (x2 - corner_len, y2), color, 6)
-    cv2.line(annotated, (x2, y2), (x2, y2 - corner_len), color, 6)
-
-    # Label background di atas kotak
-    font = cv2.FONT_HERSHEY_SIMPLEX
-    font_scale = 0.65
-    thickness = 2
-    (text_w, text_h), baseline = cv2.getTextSize(label, font, font_scale, thickness)
-
-    tag_y1 = max(0, y1 - text_h - 14)
-    tag_y2 = max(text_h + 14, y1)
-    tag_x2 = min(annotated.shape[1], x1 + text_w + 14)
-
-    cv2.rectangle(annotated, (x1, tag_y1), (tag_x2, tag_y2), color, -1)
-    cv2.putText(
-        annotated,
-        label,
-        (x1 + 7, tag_y2 - 7),
-        font,
-        font_scale,
-        (255, 255, 255),
-        thickness,
-        cv2.LINE_AA,
-    )
-    return annotated
-
-
 def format_metric_value(value: float | None) -> str:
     """Format an optional metric value without fabricating numbers."""
     if value is None:
@@ -407,6 +299,11 @@ def render_prediction_result(
 
 def render_app() -> None:
     """Render the Streamlit demo interface."""
+    st.set_page_config(
+        page_title="Klasifikasi Sampah (YOLO-cls)",
+        page_icon="♻️",
+        layout="wide",
+    )
     init_history_state()
     api_config = load_api_config()
     prefix = str(api_config["api"]["prefix"])
@@ -419,16 +316,10 @@ def render_app() -> None:
         str(ext).lstrip(".").lower() for ext in inference_cfg["allowed_extensions"]
     ]
 
-    st.set_page_config(
-        page_title="Klasifikasi Sampah (YOLO-cls)",
-        page_icon="♻️",
-        layout="centered",
-    )
-
     st.title("Klasifikasi Jenis Sampah (YOLO-cls)")
     st.caption(
         "Sistem klasifikasi & panduan pemilahan 9 kelas sampah (MWCD) berbasis "
-        f"FastAPI `{prefix}` dengan kotak deteksi objek & validasi confidence."
+        f"FastAPI `{prefix}` dengan validasi confidence."
     )
 
     with st.sidebar:
@@ -492,7 +383,7 @@ def render_app() -> None:
     if not api_ready:
         st.info(
             "Jalankan server API terlebih dahulu dengan "
-            "`uvicorn src.api.main:app --reload --port 8000` sebelum melakukan deteksi."
+            "`uvicorn src.api.main:app --reload --port 8000` sebelum melakukan klasifikasi."
         )
 
     tab_upload, tab_realtime, tab_history = st.tabs(
@@ -508,8 +399,7 @@ def render_app() -> None:
 
         if uploaded is not None:
             image_bytes = uploaded.getvalue()
-            img_placeholder = st.empty()
-            img_placeholder.image(image_bytes, caption=uploaded.name, use_column_width=True)
+            st.image(image_bytes, caption=uploaded.name, use_container_width=True)
 
             size_mb = len(image_bytes) / (1024 * 1024)
             if size_mb > max_upload_mb:
@@ -517,8 +407,12 @@ def render_app() -> None:
                     f"Ukuran file {size_mb:.2f} MB melebihi batas {max_upload_mb} MB."
                 )
 
-            if st.button("Prediksi Jenis Sampah", type="primary", use_container_width=True):
-                with st.spinner("Mendeteksi objek & mengirim gambar ke API..."):
+            if st.button(
+                "Prediksi Jenis Sampah", type="primary", use_container_width=True
+            ):
+                with st.spinner(
+                    "Mengirim gambar ke API dan menjalankan klasifikasi..."
+                ):
                     try:
                         result = predict_image(
                             base_url=base_url,
@@ -532,28 +426,6 @@ def render_app() -> None:
                         prefix_code = f"[{exc.code}] " if exc.code else ""
                         st.error(f"{prefix_code}{exc}")
                     else:
-                        # Gambar kotak deteksi di sekitar objek pada gambar unggahan
-                        np_arr = np.frombuffer(image_bytes, np.uint8)
-                        cv_img = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
-                        if cv_img is not None:
-                            pred_class = str(result["predicted_class"])
-                            confidence = float(result["confidence"])
-                            valid = confidence > threshold
-                            box_color = (0, 180, 0) if valid else (0, 0, 220)
-                            status_tag = "VALID" if valid else "TIDAK VALID"
-                            bbox = detect_object_bbox(cv_img)
-                            boxed_img = draw_yolo_style_box(
-                                cv_img,
-                                bbox,
-                                f"{pred_class.upper()} {confidence * 100:.1f}% ({status_tag})",
-                                box_color,
-                            )
-                            img_placeholder.image(
-                                cv2.cvtColor(boxed_img, cv2.COLOR_BGR2RGB),
-                                caption=f"Hasil Deteksi: {uploaded.name}",
-                                use_column_width=True,
-                            )
-
                         render_prediction_result(
                             result=result,
                             threshold=threshold,
@@ -566,7 +438,10 @@ def render_app() -> None:
     with tab_realtime:
         cam_mode = st.radio(
             "Pilih Mode Kamera:",
-            options=["Live Streaming Otomatis (Webcam)", "Ambil Foto Sekali (Snapshot)"],
+            options=[
+                "Live Streaming Otomatis (Webcam)",
+                "Ambil Foto Sekali (Snapshot)",
+            ],
             horizontal=True,
         )
 
@@ -588,27 +463,6 @@ def render_app() -> None:
                         prefix_code = f"[{exc.code}] " if exc.code else ""
                         st.error(f"{prefix_code}{exc}")
                     else:
-                        np_arr = np.frombuffer(photo_bytes, np.uint8)
-                        cv_img = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
-                        if cv_img is not None:
-                            pred_class = str(result["predicted_class"])
-                            confidence = float(result["confidence"])
-                            valid = confidence > threshold
-                            box_color = (0, 180, 0) if valid else (0, 0, 220)
-                            status_tag = "VALID" if valid else "TIDAK VALID"
-                            bbox = detect_object_bbox(cv_img)
-                            boxed_img = draw_yolo_style_box(
-                                cv_img,
-                                bbox,
-                                f"{pred_class.upper()} {confidence * 100:.1f}% ({status_tag})",
-                                box_color,
-                            )
-                            st.image(
-                                cv2.cvtColor(boxed_img, cv2.COLOR_BGR2RGB),
-                                caption="Hasil Deteksi Kamera",
-                                use_column_width=True,
-                            )
-
                         render_prediction_result(
                             result=result,
                             threshold=threshold,
@@ -618,16 +472,10 @@ def render_app() -> None:
                         )
 
         else:
-            col_ctrl1, col_ctrl2, col_ctrl3 = st.columns([1, 1, 1])
+            col_ctrl1, col_ctrl2 = st.columns(2)
             with col_ctrl1:
                 run_live = st.toggle("▶️ Aktifkan Kamera Live", value=False)
             with col_ctrl2:
-                crop_to_box = st.toggle(
-                    "🎯 Fokus Kotak Objek",
-                    value=True,
-                    help="Memotong gambar mengikuti kotak objek otomatis agar latar belakang tidak mengganggu akurasi.",
-                )
-            with col_ctrl3:
                 cam_index = st.number_input(
                     "Index Kamera",
                     min_value=0,
@@ -657,11 +505,7 @@ def render_app() -> None:
                                 st.warning("Gagal membaca frame dari kamera.")
                                 break
 
-                            # Deteksi koordinat kotak objek secara otomatis
-                            x1, y1, x2, y2 = detect_object_bbox(frame)
-                            target_img = frame[y1:y2, x1:x2] if crop_to_box else frame
-
-                            ok, buffer = cv2.imencode(".jpg", target_img)
+                            ok, buffer = cv2.imencode(".jpg", frame)
                             if not ok:
                                 continue
 
@@ -679,26 +523,13 @@ def render_app() -> None:
                                 confidence = float(result["confidence"])
                                 inference_ms = float(result["inference_ms"])
                                 valid = confidence > threshold
-
                                 status_text = "VALID" if valid else "TIDAK VALID"
-                                box_color = (0, 180, 0) if valid else (0, 0, 220)
-                                box_label = (
-                                    f"{pred_class.upper()} {confidence * 100:.1f}% [{status_text}]"
-                                )
 
-                                # Gambar kotak deteksi bergaya YOLO mengikuti objek
-                                annotated_frame = draw_yolo_style_box(
-                                    frame,
-                                    (x1, y1, x2, y2),
-                                    box_label,
-                                    box_color,
-                                )
-
-                                rgb_frame = cv2.cvtColor(annotated_frame, cv2.COLOR_BGR2RGB)
+                                rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                                 frame_placeholder.image(
                                     rgb_frame,
                                     channels="RGB",
-                                    use_column_width=True,
+                                    use_container_width=True,
                                 )
 
                                 with status_placeholder.container():
@@ -746,17 +577,17 @@ def render_app() -> None:
             else:
                 st.info(
                     "Geser tombol **▶️ Aktifkan Kamera Live** di atas untuk mulai "
-                    "mendeteksi objek dengan kotak pelacak otomatis."
+                    "mengklasifikasi sampah dari webcam."
                 )
 
     # --- TAB 3: RIWAYAT & LAPORAN ---
     with tab_history:
-        st.subheader("Rekapitulasi Deteksi Sampah (Status VALID)")
+        st.subheader("Rekapitulasi Klasifikasi Sampah (Status VALID)")
         history: list[dict[str, Any]] = st.session_state["detection_history"]
 
         if not history:
             st.info(
-                "Belum ada data deteksi yang berstatus VALID pada sesi ini. "
+                "Belum ada data klasifikasi yang berstatus VALID pada sesi ini. "
                 "Lakukan prediksi di tab Unggah Gambar atau Kamera Real-time."
             )
         else:
@@ -780,7 +611,7 @@ def render_app() -> None:
                 st.write(f"**{jenis}** — {jumlah} item ({persen:.1f}%)")
                 st.progress(min(max(jumlah / total_valid, 0.0), 1.0))
 
-            st.markdown("#### Log Deteksi")
+            st.markdown("#### Log Klasifikasi")
             for idx, item in enumerate(reversed(history), start=1):
                 with st.container(border=True):
                     st.markdown(
@@ -812,6 +643,7 @@ def render_app() -> None:
 
     st.divider()
     st.caption(
+        "Klasifikasi gambar (1 label per frame), bukan object detection. "
         "Dataset: Israt Jahan, Sanjida Tasneem, Fahmida Rifha. "
         "Merged Waste Classification Dataset (MWCD), Mendeley Data V1, "
         "DOI: 10.17632/x863v66fv3.1 (CC BY 4.0)."
