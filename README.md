@@ -1,4 +1,4 @@
-# Waste Classification with YOLO-cls (MWCD)
+﻿# Waste Classification with YOLO-cls (MWCD)
 
 Sistem klasifikasi 9 kelas sampah berbasis **YOLO mode classify (`yolov8n-cls`)** dengan transfer learning pada *Merged Waste Classification Dataset (MWCD)*, praproses OpenCV, layanan inferensi **FastAPI `/v1`** (ONNX Runtime CPU), dan demo **Streamlit** (Unggah Gambar, Kamera Real-time, Panduan Pemilahan, serta Riwayat Deteksi). Proyek ini bukan object detection dan tidak memakai layanan AI pihak ketiga.
 
@@ -6,7 +6,7 @@ Sistem klasifikasi 9 kelas sampah berbasis **YOLO mode classify (`yolov8n-cls`)*
 
 ## Cara Cepat Menjalankan (Tanpa Training Ulang)
 
-> **Cukup CPU biasa!** Anda **tidak perlu mengunduh dataset 35 ribu gambar** dan **tidak perlu training ulang** — cukup salin file **`models/model.onnx`** hasil pelatihan Baseline E1.
+> **Cukup CPU biasa!** Anda **tidak perlu mengunduh dataset 35 ribu gambar** dan **tidak perlu training ulang** â€” cukup salin file **`models/model.onnx`** hasil pelatihan Baseline E1.
 
 1. **Siapkan `.venv` (Python 3.11 / 3.12) & pasang library:**
    ```powershell
@@ -15,11 +15,11 @@ Sistem klasifikasi 9 kelas sampah berbasis **YOLO mode classify (`yolov8n-cls`)*
    pip install -r requirements.txt
    ```
 2. **Salin model:** letakkan file `model.onnx` (dibagikan tim via WA/Drive karena di-ignore Git) ke `models/model.onnx`.
-3. **Terminal 1 — Jalankan API FastAPI `/v1`:**
+3. **Terminal 1 â€” Jalankan API FastAPI `/v1`:**
    ```powershell
    uvicorn src.api.main:app --reload --port 8000
    ```
-4. **Terminal 2 — Jalankan Demo Streamlit:**
+4. **Terminal 2 â€” Jalankan Demo Streamlit:**
    ```powershell
    streamlit run app/streamlit_app.py
    ```
@@ -34,8 +34,8 @@ Panduan lengkap langkah demi langkah (termasuk langkah opsional re-training dari
 | --- | --- |
 | [`docs/setup-and-run.md`](docs/setup-and-run.md) | Panduan utama instalasi & menjalankan dengan `models/model.onnx` (+ bagian opsional re-training) |
 | [`docs/architecture.md`](docs/architecture.md) | Arsitektur end-to-end, peta file `src/` & `app/`, dan hasil aktual Baseline E1 |
-| [`docs/api-contract.md`](docs/api-contract.md) | Spesifikasi 5 endpoint FastAPI `/v1`, skema JSON, dan format error seragam |
-| [`docs/realtime-camera.md`](docs/realtime-camera.md) | Panduan fitur Kamera Real-time (Live OpenCV vs Snapshot), `detect_object_bbox`, validasi 70%, panduan 9 kelas, & ekspor CSV |
+| [`docs/api_contract.md`](docs/api_contract.md) | Spesifikasi 5 endpoint FastAPI `/v1`, skema JSON, dan format error seragam |
+| [`docs/realtime-camera.md`](docs/realtime-camera.md) | Panduan fitur Kamera Real-time (Live OpenCV vs Snapshot), validasi 70%, panduan 9 kelas, & ekspor CSV |
 | [`docs/git-workflow.md`](docs/git-workflow.md) | Alur branch, commit, pull request, dan daftar file yang tidak di-commit |
 | [`docs/troubleshooting.md`](docs/troubleshooting.md) | Solusi masalah umum (Python 3.13 vs 3.11, `pytest`, `ExecutionPolicy`, `503 MODEL_NOT_LOADED`, webcam) |
 | [`AGENTS.md`](AGENTS.md) | Sumber kebenaran kontrak proyek, aturan kerja, dan Definition of Done |
@@ -48,12 +48,12 @@ Panduan lengkap langkah demi langkah (termasuk langkah opsional re-training dari
 
 Pipeline data, training Baseline E1, evaluasi + ekspor ONNX, API FastAPI `/v1`, dan demo Streamlit real-time sudah selesai diimplementasikan dan terverifikasi.
 
-- **Dataset olahan:** 35.168 gambar mentah → **30.644 gambar bersih** setelah deduplikasi perceptual hash (split stratified 70/15/15 seed `42`: train 21.450, val 4.597, test 4.597).
+- **Dataset olahan:** 35.168 gambar mentah â†’ **30.644 gambar bersih** setelah deduplikasi perceptual hash (split stratified 70/15/15 seed `42`: train 21.450, val 4.597, test 4.597).
 - **Baseline E1 (`E1_yolov8n-cls_224_baseline`, 50 epoch, `val` 4.597 gambar):**
   - `val_acc`: **95,93%** (`0.959321`)
   - `val_macro_f1`: **0,9477** (`0.947748`)
   - `min_class_f1`: **0,8884** (kelas terendah: `trash`)
-  - Inferensi ONNX (CPU): **8,30 ms** (`1×3×224×224` → `1×9`)
+  - Inferensi ONNX (CPU): **8,30 ms** (`1Ã—3Ã—224Ã—224` â†’ `1Ã—9`)
 - **Evaluasi final:** `test` set (terkunci) dan uji `realworld` masih **`null`** hingga pemilihan model final.
 
 ---
@@ -85,10 +85,11 @@ docs/      dokumentasi teknis, kontrak API, panduan setup, troubleshooting
 
 ## Kontrak Ringkas
 
-Urutan 9 kelas tetap (abjad): `battery`, `cardboard`, `glass`, `metal`, `organic`, `paper`, `plastic`, `textile`, `trash`. API memakai prefix `/v1` dengan endpoint `/health`, `/classes`, `/model`, `/predict`, dan `/predict/batch`. Detail lengkap ada di [`docs/api-contract.md`](docs/api-contract.md) dan [`AGENTS.md`](AGENTS.md).
+Urutan 9 kelas tetap (abjad): `battery`, `cardboard`, `glass`, `metal`, `organic`, `paper`, `plastic`, `textile`, `trash`. API memakai prefix `/v1` dengan endpoint `/health`, `/classes`, `/model`, `/predict`, dan `/predict/batch`. Detail lengkap ada di [`docs/api_contract.md`](docs/api_contract.md) dan [`AGENTS.md`](AGENTS.md).
 
 ---
 
 ## Sitasi Dataset
 
 Israt Jahan, Sanjida Tasneem, Fahmida Rifha. *Merged Waste Classification Dataset (MWCD)*. Mendeley Data, V1. DOI: 10.17632/x863v66fv3.1. Lisensi CC BY 4.0.
+

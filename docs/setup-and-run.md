@@ -96,9 +96,9 @@ streamlit run app/streamlit_app.py
 
 Browser akan otomatis membuka `http://localhost:8501`. Fitur yang tersedia di demo:
 - **Sidebar:** Status koneksi API (`/v1/health`), metadata model (`/v1/model`), slider **Ambang Batas Validasi (%)** (default `70%`), dan slider **Jumlah Top-K** (`1–9`).
-- **Tab 1 — Unggah Gambar:** Upload gambar JPG/PNG (maks. 5 MB), deteksi kotak objek otomatis, hasil prediksi, panduan pemilahan 9 kelas sampah, dan grafik Top-K confidence.
+- **Tab 1 — Unggah Gambar:** Upload gambar JPG/PNG (maks. 5 MB), hasil prediksi, panduan pemilahan 9 kelas sampah, dan grafik Top-K confidence.
 - **Tab 2 — Kamera Real-time:**
-  - *Live Streaming Otomatis (Webcam)* via OpenCV dengan kotak deteksi otomatis, opsi *Fokus Kotak Objek*, dan pilihan *Index Kamera*.
+  - *Live Streaming Otomatis (Webcam)* via OpenCV dengan pilihan *Index Kamera*.
   - *Ambil Foto Sekali (Snapshot)* via `st.camera_input`.
 - **Tab 3 — Riwayat & Laporan:** Rekapitulasi deteksi berstatus VALID, distribusi kelas, log deteksi sesi, dan tombol unduh CSV.
 
