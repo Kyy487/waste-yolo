@@ -32,7 +32,8 @@ Panduan lengkap langkah demi langkah (termasuk langkah opsional re-training dari
 
 | Dokumen | Isi |
 | --- | --- |
-| [`docs/setup-and-run.md`](docs/setup-and-run.md) | Panduan utama instalasi & menjalankan dengan `models/model.onnx` (+ bagian opsional re-training) |
+| [`docs/PANDUAN_MENJALANKAN.md`](docs/PANDUAN_MENJALANKAN.md) | Panduan cepat (bahasa pemula): cara menjalankan API + Streamlit langkah demi langkah |
+| [`docs/setup-and-run.md`](docs/setup-and-run.md) | Panduan instalasi teknis + opsi re-training/evaluasi |
 | [`docs/architecture.md`](docs/architecture.md) | Arsitektur end-to-end, peta file `src/` & `app/`, dan hasil aktual Baseline E1 |
 | [`docs/api_contract.md`](docs/api_contract.md) | Spesifikasi 5 endpoint FastAPI `/v1`, skema JSON, dan format error seragam |
 | [`docs/realtime-camera.md`](docs/realtime-camera.md) | Panduan fitur Kamera Real-time (Live OpenCV vs Snapshot), validasi 70%, panduan 9 kelas, & ekspor CSV |

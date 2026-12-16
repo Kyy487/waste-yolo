@@ -16,3 +16,5 @@ env/
 runs/
 wandb/
 .DS_Store
+
+AGENTS.md

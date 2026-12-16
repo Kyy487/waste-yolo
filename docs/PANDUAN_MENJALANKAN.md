@@ -1,160 +1,207 @@
-# Panduan Menjalankan Project
+# Panduan Menjalankan Project (Demo Klasifikasi Sampah)
 
-Panduan ini menjelaskan cara menjalankan bagian yang sudah tersedia di repository ini. Jalankan semua perintah dari root repository (`C:\waste-yolo`) dengan virtual environment aktif.
+Dokumen ini menjelaskan cara menjalankan demo project **waste-yolo** dari nol sampai bisa dipakai.
+Project ini adalah **klasifikasi gambar** (1 gambar = 1 label dari 9 kelas sampah), **bukan deteksi objek/bounding box**.
 
-## Status modul
+## Yang perlu dipahami dulu
 
-| Modul | Status | Perintah tersedia |
+Aplikasi ini terdiri dari 2 proses yang berjalan bersamaan:
+
+| Proses | Fungsi | Port |
 | --- | --- | --- |
-| Pipeline data | Selesai | `python -m src.data.prepare_data ...` |
-| Training | Selesai | `python -m src.train.train ...` |
-| Evaluasi/test/ekspor ONNX | Belum diimplementasikan | - |
-| API FastAPI | Belum diimplementasikan | - |
-| Demo Streamlit | Belum diimplementasikan | - |
+| API FastAPI (`src/api/main.py`) | Memuat model ONNX dan melayani prediksi | `8000` |
+| UI Streamlit (`app/streamlit_app.py`) | Tampilan web (upload/kamera/riwayat) | `8501` |
 
-`src/eval/evaluate.py` masih kosong, `src/api/main.py` belum ada, dan `app/streamlit_app.py` masih kosong. Jangan menjalankan `uvicorn src.api.main:app` atau `streamlit run app/streamlit_app.py` sampai modul tersebut dibuat.
+Streamlit **tidak memuat model sendiri**. Streamlit mengirim gambar ke API, lalu menampilkan hasil JSON dari API.
+
+Yang **wajib aktif** saat demo:
+1. File model `models/model.onnx` ada.
+2. Virtual environment `.venv` aktif.
+3. Terminal 1 menjalankan API (port 8000).
+4. Terminal 2 menjalankan Streamlit (port 8501).
+5. Webcam hanya wajib jika pakai fitur Kamera Real-time.
+
+> Tidak perlu download dataset MWCD dan tidak perlu training ulang untuk menjalankan demo.
+> Tidak perlu GPU/CUDA; inferensi ONNX berjalan di CPU.
+
+---
 
 ## 1. Prasyarat
 
-- Python 3.10 atau lebih baru. Lingkungan pengembangan memakai Python 3.12.
+- Python **3.11 atau 3.12** (disarankan; repo ini diuji dengan Python 3.12).
 - Git.
-- Dataset MWCD sudah diekstrak ke `data/raw/`.
-- GPU opsional. Tanpa GPU, training berjalan di CPU dan jauh lebih lama.
-- Koneksi internet saat pertama kali karena Ultralytics mengunduh `yolov8n-cls.pt` dan font Arial bila belum ada di cache.
+- File `models/model.onnx` (model hasil training, dibagikan terpisah karena tidak ikut di-commit).
+- (Opsional) Webcam untuk tab Kamera.
 
-Struktur data mentah yang diharapkan:
+Struktur minimum yang dibutuhkan:
 
 ```text
-data/raw/
-├── battery/
-├── cardboard/
-├── glass/
-├── metal/
-├── organic/
-├── paper/
-├── plastic/
-├── textile/
-└── trash/
+waste-yolo/
+├── .venv/                  # virtual environment
+├── models/
+│   ├── model.onnx          # WAJIB (dari tim)
+│   └── model_card.json     # metadata model (sudah ada di repo)
+├── configs/
+│   ├── api.yaml
+│   └── data.yaml
+├── app/streamlit_app.py
+└── src/api/main.py
 ```
 
-Nama folder harus persis 9 kelas di atas. Ekstensi yang diterima: `.jpg`, `.jpeg`, `.png`. Jangan meng-commit isi `data/raw/`.
+---
 
-Sitasi dataset: Israt Jahan, Sanjida Tasneem, Fahmida Rifha. *Merged Waste Classification Dataset (MWCD)*. Mendeley Data, V1. DOI: `10.17632/x863v66fv3.1`. Lisensi CC BY 4.0.
+## 2. Setup (sekali saja)
 
-## 2. Instalasi
-
-Windows PowerShell:
+Buka PowerShell:
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\activate
+git clone https://github.com/Kyy487/waste-yolo.git
+cd waste-yolo
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-Linux/macOS:
+Jika `Activate.ps1` diblokir (ExecutionPolicy), jalankan:
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
 ```
 
-Cek instalasi:
+Lalu aktifkan lagi:
 
-```bash
-python -c "import torch, ultralytics, cv2, numpy, yaml; print(torch.__version__, ultralytics.__version__, cv2.__version__, numpy.__version__)"
+```powershell
+.\.venv\Scripts\Activate.ps1
 ```
 
-## 3. Verifikasi repository
+Tanda venv aktif: prompt diawali `(.venv)`.
 
-```bash
-ruff check .
-black --check .
-pytest -q
+### Catatan penting soal venv
+- Pastikan yang aktif adalah `.venv` (bukan `.venv-1` atau nama lain).
+- Kalau muncul `No module named streamlit` / `uvicorn`, hampir pasti venv yang aktif salah atau dependency belum terpasang di venv itu.
+- Alternatif tanpa aktivasi: pakai Python venv langsung, contoh:
+  `& "C:\waste-yolo\.venv\Scripts\python.exe" -m uvicorn ...`
+
+---
+
+## 3. Taruh file model
+
+File `.onnx` tidak ikut ke Git. Salin file model yang dibagikan tim ke:
+
+```text
+C:\waste-yolo\models\model.onnx
 ```
 
-Pada lingkungan ini, `pytest -q` menghasilkan **21 passed**. Warning depresasi `pyparsing` dari matplotlib tidak menggagalkan test.
+Cek:
 
-## 4. Menjalankan pipeline data
-
-```bash
-python -m src.data.prepare_data --config configs/data.yaml --root .
+```powershell
+Get-ChildItem .\models
 ```
 
-Perintah ini:
+Harus terlihat `model.onnx`.
 
-- membaca gambar dari `data/raw/`;
-- membuang gambar korup;
-- melakukan deduplikasi SHA-1 dan perceptual hash;
-- membuang gambar dengan label konflik;
-- membuat split stratified 70% train / 15% val / 15% test dengan seed `42`;
-- menulis dataset YOLO-cls 224×224 ke `data/processed/dataset/`;
-- menulis `data/processed/splits.csv` dan `data/processed/dedup_removed.csv`;
-- menulis ringkasan ke `results/data_audit.csv` dan `results/class_distribution.png`.
+---
 
-Hasil eksekusi terakhir di repository ini: 35.168 gambar menjadi 30.644 gambar (train 21.450, val 4.597, test 4.597). Ulangi perintah hanya bila data mentah berubah, karena `prepare_data.py` menolak menimpa hasil yang sudah ada.
+## 4. Jalankan API (Terminal 1)
 
-## 5. Menjalankan training
+Buka PowerShell **Terminal 1**:
 
-Semua hyperparameter dibaca dari [`configs/train.yaml`](../configs/train.yaml). Gunakan CLI override hanya untuk eksperimen yang sengaja berbeda, dan catat di `notes`/`run_id`.
-
-### 5.1 Smoke test
-
-Gunakan smoke test untuk memastikan training bisa berjalan tanpa mengisi tabel eksperimen:
-
-```bash
-python -m src.train.train --config configs/train.yaml --root . --run-id E0_smoke_ulang_yolov8n-cls_224 --epochs 1 --fraction 0.005 --batch 8 --no-record
+```powershell
+cd C:\waste-yolo
+.\.venv\Scripts\Activate.ps1
+python -m uvicorn src.api.main:app --reload --port 8000
 ```
 
-Ganti `--run-id` dengan nama unik bila dijalankan lagi. Di mesin ini smoke test selesai dalam 1,31 menit. Metrik smoke tidak boleh dipakai sebagai hasil evaluasi model.
+Tunggu sampai log menunjukkan:
+- `Loaded ONNX model from ...\models\model.onnx`
+- `Uvicorn running on http://127.0.0.1:8000`
 
-Catatan: Ultralytics tetap menjalankan validasi pada epoch terakhir meskipun `--no-val` diberikan, jadi `--no-val` hanya mengurangi validasi antar-epoch.
+### Cek API sudah benar
+Buka di browser:
+- `http://127.0.0.1:8000/v1/health` -> harus `{"status":"ok","model_loaded":true,"api_version":"v1"}`
+- `http://127.0.0.1:8000/v1/classes` -> daftar 9 kelas
+- `http://127.0.0.1:8000/docs` -> Swagger (bisa coba upload gambar ke `/v1/predict`)
 
-### 5.2 Baseline E1
+Jika `model_loaded` `false`, berarti `models/model.onnx` belum ada / path salah.
 
-Konfigurasi default adalah `yolov8n-cls`, `epochs: 50`, `imgsz: 224`, `batch: 32`, `patience: 10`, seed `42`.
+> Biarkan Terminal 1 tetap terbuka selama demo.
 
-```bash
-python -m src.train.train --config configs/train.yaml --root .
+---
+
+## 5. Jalankan UI Streamlit (Terminal 2)
+
+Buka PowerShell **Terminal 2** (terminal baru, jangan tutup Terminal 1):
+
+```powershell
+cd C:\waste-yolo
+.\.venv\Scripts\Activate.ps1
+python -m streamlit run app/streamlit_app.py
 ```
 
-Estimasi kasar di CPU yang sama: 9–10 jam. Sesuai `AGENTS.md`, training panjang ini memerlukan konfirmasi Project Lead sebelum dijalankan.
+Browser akan membuka:
+- `http://localhost:8501`
 
-### 5.3 Contoh eksperimen pendek
+Jika API berjalan di alamat lain, set sebelum menjalankan Streamlit:
 
-```bash
-python -m src.train.train --config configs/train.yaml --root . --run-id E2_yolov8n-cls_224_short --epochs 10 --fraction 0.1 --batch 16 --notes "eksperimen 10 epoch pada 10 persen data"
+```powershell
+$env:WASTE_API_BASE_URL = "http://127.0.0.1:8000"
+python -m streamlit run app/streamlit_app.py
 ```
 
-Ikuti pola nama `E{nomor}_{model}_{imgsz}_{catatan}` dan ubah satu variabel per eksperimen agar hasil dapat dibandingkan.
+---
 
-### Artefak training
+## 6. Cara pakai demonya
 
-| Path | Isi |
-| --- | --- |
-| `results/runs/<run_id>/config.yaml` | Salinan konfigurasi yang dipakai |
-| `results/runs/<run_id>/train.log` | Log training |
-| `results/runs/<run_id>/metadata.json` | commit hash, versi library, durasi, metrik, checkpoint |
-| `runs/classify/<run_id>/weights/best.pt` | Checkpoint terbaik dari Ultralytics |
-| `results/experiments.csv` | Ringkasan semua run, kecuali yang memakai `--no-record` |
+1. **Sidebar**: cek status API/model. Atur ambang batas validasi (default 70%) dan Top-K.
+2. **Tab "Unggah Gambar"**: upload JPG/PNG (maks 5 MB) -> klik prediksi -> lihat kelas, confidence, top-k, dan panduan pemilahan.
+3. **Tab "Kamera Real-time"**:
+   - *Live (OpenCV)*: membaca webcam terus-menerus dan mengirim frame ke API.
+   - *Snapshot*: ambil 1 foto dari kamera browser.
+4. **Tab "Riwayat & Laporan"**: hasil valid tersimpan di sesi, bisa diunduh sebagai CSV.
 
-File `.pt` dan `.onnx` sudah diabaikan oleh `.gitignore`. Jangan meng-commit bobot model atau dataset.
+Catatan: hasil "VALID" berarti confidence > ambang batas yang dipilih. Ini bukan jaminan benar 100%, hanya indikator keyakinan model.
 
-## 6. Masalah umum
+---
 
-| Masalah | Penyebab | Solusi |
+## 7. Cara berhenti
+
+- Di Terminal 2 (Streamlit): tekan `Ctrl + C`
+- Di Terminal 1 (API): tekan `Ctrl + C`
+
+---
+
+## 8. Troubleshooting (masalah umum)
+
+| Gejala | Penyebab umum | Solusi |
 | --- | --- | --- |
-| `ModuleNotFoundError: No module named 'src'` | Perintah dijalankan dari folder lain atau venv belum aktif | Jalankan dari `C:\waste-yolo` dan aktifkan `.venv` |
-| `FileNotFoundError` pada `data/raw` | Dataset belum diekstrak | Letakkan 9 folder kelas di `data/raw/` |
-| `FileExistsError: run directory already exists` | `--run-id` sudah dipakai | Gunakan run ID baru |
-| `run_id already exists in ... experiments.csv` | Run ID sudah tercatat | Gunakan run ID baru atau `--no-record` untuk smoke |
-| Training sangat lambat | CPU-only | Kecilkan `--batch` atau `--fraction`, atau gunakan GPU |
-| `black` mengabaikan notebook | Extra Jupyter tidak terpasang | Aman untuk pipeline Python; notebook bukan sumber logika utama |
+| `Activate.ps1 cannot be loaded` | ExecutionPolicy Windows memblokir script | Jalankan `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned` lalu aktifkan ulang |
+| `No module named streamlit` / `uvicorn` | Venv salah (`.venv-1`) atau dependency belum terpasang | Aktifkan `.venv` yang benar, lalu `python -m pip install -r requirements.txt` |
+| `/v1/health` menunjukkan `model_loaded: false` | `models/model.onnx` belum ada/salah nama | Pastikan file ada di `C:\waste-yolo\models\model.onnx` |
+| Streamlit: "API tidak terhubung" / 503 | API belum jalan | Jalankan Terminal 1 dulu, cek `http://127.0.0.1:8000/v1/health` |
+| `Address already in use` port 8000/8501 | Port dipakai proses lama | Tutup proses lama, atau pakai port lain (`--port 8001` / `--server.port 8502`) dan sesuaikan URL |
+| Kamera tidak muncul | Webcam dipakai aplikasi lain / izin browser | Tutup aplikasi kamera lain, izinkan akses kamera |
+| Hasil prediksi terasa salah | Foto blur/gelap/banyak objek/latar beda dari dataset | Pakai foto lebih jelas, 1 objek dominan; ingat ini klasifikasi (bukan deteksi objek) |
 
-## 7. Tahap berikutnya
+---
 
-Setelah baseline dan pemilihan model selesai, tahap berikutnya adalah evaluasi test set yang terkunci, ekspor ONNX, API FastAPI `/v1`, dan demo Streamlit. Test set hanya dipakai sekali untuk evaluasi akhir model terpilih dan tidak boleh dipakai untuk tuning.
+## 9. (Opsional) Verifikasi kode
 
-Aturan lengkap ada di [`AGENTS.md`](../AGENTS.md), rancangan umum di [`RANCANGAN.md`](RANCANGAN.md), dan rancangan kamera real-time di [`RANCANGAN_REALTIME.md`](RANCANGAN_REALTIME.md).
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m ruff check .
+python -m black --check .
+python -m pytest -q
+```
+
+## 10. (Opsional) Training/evaluasi ulang
+
+Tidak diperlukan untuk demo. Jika ingin re-training/evaluasi, lihat:
+- `docs/setup-and-run.md` (detail teknis + re-training)
+- `README.md`
+- `AGENTS.md` (aturan project)
+
+Perintah ringkas:
+- Siapkan data: `python -m src.data.prepare_data --config configs/data.yaml --root .`
+- Training: `python -m src.train.train --config configs/train.yaml --root .`
+- Evaluasi/export ONNX: `python -m src.eval.evaluate --weights <best.pt> --split val --output-dir results/eval/E1_val --export-onnx`
