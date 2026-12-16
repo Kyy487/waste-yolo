@@ -399,7 +399,7 @@ def render_app() -> None:
 
         if uploaded is not None:
             image_bytes = uploaded.getvalue()
-            st.image(image_bytes, caption=uploaded.name, use_container_width=True)
+            st.image(image_bytes, caption=uploaded.name, use_column_width=True)
 
             size_mb = len(image_bytes) / (1024 * 1024)
             if size_mb > max_upload_mb:
