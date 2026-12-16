@@ -529,7 +529,7 @@ def render_app() -> None:
                                 frame_placeholder.image(
                                     rgb_frame,
                                     channels="RGB",
-                                    use_container_width=True,
+                                    use_column_width=True,
                                 )
 
                                 with status_placeholder.container():
