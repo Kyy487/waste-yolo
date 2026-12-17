@@ -11,6 +11,7 @@ from typing import Any
 import cv2
 from fastapi import APIRouter, FastAPI, File, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 import numpy as np
 import onnxruntime as ort
@@ -273,6 +274,28 @@ def create_app(
         version=model_info.version,
         lifespan=lifespan,
     )
+
+    cors_cfg = dict(api_cfg.get("cors", {}))
+    if bool(cors_cfg.get("enabled", True)):
+        allow_origins = [
+            str(origin)
+            for origin in cors_cfg.get(
+                "allow_origins",
+                ["http://localhost:5173", "http://127.0.0.1:5173"],
+            )
+        ]
+        allow_methods = [
+            str(method)
+            for method in cors_cfg.get("allow_methods", ["GET", "POST", "OPTIONS"])
+        ]
+        allow_headers = [str(header) for header in cors_cfg.get("allow_headers", ["*"])]
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=allow_origins,
+            allow_credentials=False,
+            allow_methods=allow_methods,
+            allow_headers=allow_headers,
+        )
 
     @application.middleware("http")
     async def request_logging_middleware(request: Request, call_next: Any) -> Any:
