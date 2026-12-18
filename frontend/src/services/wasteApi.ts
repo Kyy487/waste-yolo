@@ -28,6 +28,30 @@ export interface PredictResponse {
   model_version: string;
 }
 
+export interface BatchPredictionItem {
+  filename: string;
+  predicted_class: string;
+  confidence: number;
+  top_k: ClassScore[];
+}
+
+export interface BatchErrorItem {
+  filename: string;
+  error: { code: string; message: string; details: unknown };
+}
+
+export type BatchResultItem = BatchPredictionItem | BatchErrorItem;
+
+export interface BatchPredictResponse {
+  results: BatchResultItem[];
+  inference_ms: number;
+  model_version: string;
+}
+
+export function isBatchErrorItem(item: BatchResultItem): item is BatchErrorItem {
+  return 'error' in item;
+}
+
 export interface ApiErrorBody { error: { code: string; message: string; details: unknown } }
 
 export type ApiStatus = 'checking' | 'online' | 'offline';
@@ -73,6 +97,17 @@ export async function predictImage(file: Blob, filename: string, topK = 3): Prom
   url.searchParams.set('top_k', String(topK));
   const response = await fetch(url.toString(), { method: 'POST', body: form });
   return parseResponse<PredictResponse>(response);
+}
+
+export async function predictBatch(files: File[], topK = 3): Promise<BatchPredictResponse> {
+  const form = new FormData();
+  for (const file of files) {
+    form.append('files', file, file.name);
+  }
+  const url = new URL(`${API_BASE}/v1/predict/batch`);
+  url.searchParams.set('top_k', String(topK));
+  const response = await fetch(url.toString(), { method: 'POST', body: form });
+  return parseResponse<BatchPredictResponse>(response);
 }
 
 export async function fetchImageAsFile(url: string, filename: string): Promise<File> {
