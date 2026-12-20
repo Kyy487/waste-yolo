@@ -13,7 +13,6 @@ interface Props {
   apiStatus: ApiStatus
 }
 
-
 export function OverviewPage({ section, onSectionChange, apiStatus }: Props) {
   const sandboxRef = useRef<HTMLDivElement>(null)
 
@@ -25,7 +24,7 @@ export function OverviewPage({ section, onSectionChange, apiStatus }: Props) {
   const fixed = section === 'overview' || section === 'about' || section === 'kategori' || section === 'tim'
 
   return (
-    <main className={fixed ? 'mx-auto flex h-full min-h-0 w-full max-w-[1440px] flex-1 flex-col px-5 py-2.5 lg:overflow-hidden' : 'mx-auto w-full max-w-[1440px] flex-1 px-6 py-4'}>
+    <main className={fixed ? 'mx-auto flex h-full min-h-0 w-full max-w-[1600px] flex-1 flex-col px-4 py-2 lg:overflow-hidden xl:px-6' : 'mx-auto w-full max-w-[1600px] flex-1 px-4 py-4 xl:px-6'}>
       {section === 'about' && <AboutSection apiStatus={apiStatus} />}
       {section === 'kategori' && <KategoriSection />}
       {section === 'tim' && <TeamSection />}

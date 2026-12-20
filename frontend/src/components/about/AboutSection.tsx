@@ -53,25 +53,10 @@ export function AboutSection({ apiStatus }: Props) {
         <motion.div variants={cardIn} className="flex h-full min-h-0 flex-col rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_2px_12px_-2px_rgba(15,23,42,0.05)]">
           <div className="flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600"><ArrowLeftRight className="h-4 w-4" /></div>
-            <h2 className="text-sm font-bold text-[#0F172A]">Manual vs. Sortix</h2>
+            <h2 className="text-sm font-bold text-[#0F172A]">Sortix vs. Manual</h2>
           </div>
 
           <div className="mt-2.5 flex flex-1 flex-col gap-2.5">
-            <motion.div whileHover={{ y: -2, scale: 1.01 }} transition={{ type: 'spring', stiffness: 320, damping: 24 }} className="flex flex-1 flex-col justify-center rounded-xl border border-rose-200/80 bg-rose-50/70 px-3.5 py-2.5">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="text-xs font-bold text-rose-900">Pemilahan Manual</div>
-                  <div className="mt-0.5 text-[10px] font-medium text-rose-700">Risiko Kontaminasi Tinggi</div>
-                </div>
-                <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-              </div>
-              <ul className="mt-2 space-y-1">
-                {['Rentan salah pilah saat sortir', 'Tanpa rekam jejak data rapi', 'Kecepatan bergantung shift'].map((t) => (
-                  <li key={t} className="flex gap-2 text-[11.5px] leading-snug text-rose-900/80"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-300" /><span>{t}</span></li>
-                ))}
-              </ul>
-            </motion.div>
-
             <motion.div whileHover={{ y: -2, scale: 1.01 }} transition={{ type: 'spring', stiffness: 320, damping: 24 }} className="flex flex-1 flex-col justify-center rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -83,6 +68,21 @@ export function AboutSection({ apiStatus }: Props) {
               <ul className="mt-2 space-y-1">
                 {['Klasifikasi 9 kelas berkecepatan milidetik', 'Validasi otomatis ambang \u2265 70%', 'Data terpusat siap rekap & audit ESG'].map((t) => (
                   <li key={t} className="flex gap-2 text-[11.5px] leading-snug text-emerald-900/80"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" /><span>{t}</span></li>
+                ))}
+              </ul>
+            </motion.div>
+
+            <motion.div whileHover={{ y: -2, scale: 1.01 }} transition={{ type: 'spring', stiffness: 320, damping: 24 }} className="flex flex-1 flex-col justify-center rounded-xl border border-rose-200/80 bg-rose-50/70 px-3.5 py-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-xs font-bold text-rose-900">Pemilahan Manual</div>
+                  <div className="mt-0.5 text-[10px] font-medium text-rose-700">Risiko Kontaminasi Tinggi</div>
+                </div>
+                <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+              </div>
+              <ul className="mt-2 space-y-1">
+                {['Rentan salah pilah saat sortir', 'Tanpa rekam jejak data rapi', 'Kecepatan bergantung shift'].map((t) => (
+                  <li key={t} className="flex gap-2 text-[11.5px] leading-snug text-rose-900/80"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-300" /><span>{t}</span></li>
                 ))}
               </ul>
             </motion.div>

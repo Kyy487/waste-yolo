@@ -9,6 +9,8 @@ import {
   Play,
   Square,
 } from 'lucide-react'
+import * as cocoSsd from '@tensorflow-models/coco-ssd'
+import '@tensorflow/tfjs'
 import { CATEGORY_STYLES, WASTE_BY_KEY } from '../../data/wasteClasses'
 import { predictImage, type PredictResponse } from '../../services/wasteApi'
 import { createHistoryEntry, type HistoryEntry } from '../../types/dashboard'
@@ -41,100 +43,7 @@ const CATEGORY_PHOTO: Record<string, string> = {
   trash: '/samples/kategori/kategori-residu.jpeg',
 }
 
-function detectForegroundBox(
-  video: HTMLVideoElement,
-  analysisCanvas: HTMLCanvasElement
-): NormalizedBox {
-  const w = 160
-  const h = 90
-  analysisCanvas.width = w
-  analysisCanvas.height = h
-  const ctx = analysisCanvas.getContext('2d', { willReadFrequently: true })
-  if (!ctx) return DEFAULT_BOX
-
-  ctx.drawImage(video, 0, 0, w, h)
-  const { data } = ctx.getImageData(0, 0, w, h)
-
-  const gray = new Float32Array(w * h)
-  for (let i = 0, p = 0; i < gray.length; i += 1, p += 4) {
-    gray[i] = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2]
-  }
-
-  const cols = 20
-  const rows = 15
-  const cellW = w / cols
-  const cellH = h / rows
-  const grid = new Float32Array(cols * rows)
-
-  for (let y = 1; y < h - 1; y += 1) {
-    const rowOff = y * w
-    for (let x = 1; x < w - 1; x += 1) {
-      const gx =
-        -gray[rowOff - w + x - 1] +
-        gray[rowOff - w + x + 1] -
-        2 * gray[rowOff + x - 1] +
-        2 * gray[rowOff + x + 1] -
-        gray[rowOff + w + x - 1] +
-        gray[rowOff + w + x + 1]
-      const gy =
-        -gray[rowOff - w + x - 1] -
-        2 * gray[rowOff - w + x] -
-        gray[rowOff - w + x + 1] +
-        gray[rowOff + w + x - 1] +
-        2 * gray[rowOff + w + x] +
-        gray[rowOff + w + x + 1]
-      const mag = Math.abs(gx) + Math.abs(gy)
-      if (mag > 110) {
-        const cx = Math.min(cols - 1, Math.floor(x / cellW))
-        const cy = Math.min(rows - 1, Math.floor(y / cellH))
-        const dx = (cx + 0.5) / cols - 0.5
-        const dy = (cy + 0.5) / rows - 0.5
-        const centerWeight = Math.max(0.25, 1 - Math.hypot(dx, dy) * 1.1)
-        grid[cy * cols + cx] += centerWeight
-      }
-    }
-  }
-
-  let maxEnergy = 0
-  for (let i = 0; i < grid.length; i += 1) {
-    if (grid[i] > maxEnergy) maxEnergy = grid[i]
-  }
-  if (maxEnergy < 4) return DEFAULT_BOX
-
-  const activeThreshold = maxEnergy * 0.34
-  let minC = cols
-  let maxC = -1
-  let minR = rows
-  let maxR = -1
-  let activeCount = 0
-
-  for (let r = 1; r < rows - 1; r += 1) {
-    for (let c = 1; c < cols - 1; c += 1) {
-      if (grid[r * cols + c] >= activeThreshold) {
-        if (c < minC) minC = c
-        if (c > maxC) maxC = c
-        if (r < minR) minR = r
-        if (r > maxR) maxR = r
-        activeCount += 1
-      }
-    }
-  }
-
-  if (activeCount < 4 || maxC <= minC || maxR <= minR) return DEFAULT_BOX
-
-  const padX = 0.04
-  const padY = 0.05
-  const x1 = Math.max(0.05, minC / cols - padX)
-  const y1 = Math.max(0.06, minR / rows - padY)
-  const x2 = Math.min(0.95, (maxC + 1) / cols + padX)
-  const y2 = Math.min(0.94, (maxR + 1) / rows + padY)
-
-  const area = (x2 - x1) * (y2 - y1)
-  if (area < 0.06 || area > 0.82) return DEFAULT_BOX
-  return { x1, y1, x2, y2 }
-}
-
-function smoothBox(prev: NormalizedBox, next: NormalizedBox, alpha = 0.32): NormalizedBox {
+function smoothBox(prev: NormalizedBox, next: NormalizedBox, alpha = 0.45): NormalizedBox {
   return {
     x1: prev.x1 + (next.x1 - prev.x1) * alpha,
     y1: prev.y1 + (next.y1 - prev.y1) * alpha,
@@ -146,8 +55,8 @@ function smoothBox(prev: NormalizedBox, next: NormalizedBox, alpha = 0.32): Norm
 export function CameraTab({ threshold, topK, apiOnline, onRecordHistory }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const captureCanvasRef = useRef<HTMLCanvasElement | null>(null)
-  const analysisCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
+  const detectorRef = useRef<cocoSsd.ObjectDetection | null>(null)
   const busyRef = useRef(false)
   const lastLoggedClassRef = useRef<string | null>(null)
   const boxRef = useRef<NormalizedBox>(DEFAULT_BOX)
@@ -157,8 +66,29 @@ export function CameraTab({ threshold, topK, apiOnline, onRecordHistory }: Props
   const [cropToBox, setCropToBox] = useState(true)
   const [bbox, setBbox] = useState<NormalizedBox>(DEFAULT_BOX)
   const [loading, setLoading] = useState(false)
+  const [detectorReady, setDetectorReady] = useState(false)
+  const [objectStatus, setObjectStatus] = useState<'idle' | 'no-object' | 'person-only' | 'object-detected'>('idle')
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<PredictResponse | null>(null)
+
+  // Muat model filter objek (COCO-SSD) sekali saat halaman dibuka
+  useEffect(() => {
+    let active = true
+    cocoSsd
+      .load({ base: 'lite_mobilenet_v2' })
+      .then((model) => {
+        if (!active) return
+        detectorRef.current = model
+        setDetectorReady(true)
+      })
+      .catch(() => {
+        if (!active) return
+        setDetectorReady(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const stopCamera = useCallback(() => {
     setAutoScan(false)
@@ -172,6 +102,8 @@ export function CameraTab({ threshold, topK, apiOnline, onRecordHistory }: Props
       videoRef.current.srcObject = null
     }
     setCameraActive(false)
+    setObjectStatus('idle')
+    setResult(null)
     lastLoggedClassRef.current = null
   }, [])
 
@@ -181,19 +113,55 @@ export function CameraTab({ threshold, topK, apiOnline, onRecordHistory }: Props
     }
   }, [stopCamera])
 
+  // Pelacak kotak real-time hanya menggunakan COCO-SSD (mengikuti objek, abaikan manusia & background)
   useEffect(() => {
-    if (!cameraActive) return
-    const id = window.setInterval(() => {
+    if (!cameraActive || !detectorReady) return
+    let tracking = false
+
+    const id = window.setInterval(async () => {
       const video = videoRef.current
-      const analysisCanvas = analysisCanvasRef.current
-      if (!video || !analysisCanvas || video.videoWidth === 0) return
-      const detected = detectForegroundBox(video, analysisCanvas)
-      const smoothed = smoothBox(boxRef.current, detected)
-      boxRef.current = smoothed
-      setBbox(smoothed)
-    }, 125)
+      const detector = detectorRef.current
+      if (!video || !detector || video.videoWidth === 0 || tracking) return
+
+      tracking = true
+      try {
+        const predictions = await detector.detect(video)
+        const nonPersonObjects = predictions.filter(
+          (p) => p.class !== 'person' && p.score >= 0.45
+        )
+        const hasPerson = predictions.some((p) => p.class === 'person' && p.score >= 0.45)
+
+        if (nonPersonObjects.length === 0) {
+          setObjectStatus(hasPerson ? 'person-only' : 'no-object')
+          return
+        }
+
+        // Ambil objek non-manusia terbesar
+        const best = nonPersonObjects.sort(
+          (a, b) => b.bbox[2] * b.bbox[3] - a.bbox[2] * a.bbox[3]
+        )[0]
+        const vw = video.videoWidth
+        const vh = video.videoHeight
+        const [bx, by, bw, bh] = best.bbox
+
+        const nextBox: NormalizedBox = {
+          x1: Math.max(0.02, bx / vw),
+          y1: Math.max(0.02, by / vh),
+          x2: Math.min(0.98, (bx + bw) / vw),
+          y2: Math.min(0.98, (by + bh) / vh),
+        }
+
+        const smoothed = smoothBox(boxRef.current, nextBox, 0.45)
+        boxRef.current = smoothed
+        setBbox(smoothed)
+        setObjectStatus('object-detected')
+      } finally {
+        tracking = false
+      }
+    }, 250)
+
     return () => window.clearInterval(id)
-  }, [cameraActive])
+  }, [cameraActive, detectorReady])
 
   const startCamera = async () => {
     setError(null)
@@ -231,13 +199,47 @@ export function CameraTab({ threshold, topK, apiOnline, onRecordHistory }: Props
       setError(null)
 
       try {
+        // 1. Cek keberadaan objek menggunakan COCO-SSD (abaikan manusia & background)
+        let targetBox = boxRef.current
+        if (detectorRef.current) {
+          const predictions = await detectorRef.current.detect(video)
+          const nonPersonObjects = predictions.filter(
+            (p) => p.class !== 'person' && p.score >= 0.45
+          )
+          const hasPerson = predictions.some((p) => p.class === 'person' && p.score >= 0.45)
+
+          if (nonPersonObjects.length === 0) {
+            setObjectStatus(hasPerson ? 'person-only' : 'no-object')
+            setResult(null)
+            lastLoggedClassRef.current = null
+            return
+          }
+
+          // Gunakan objek non-manusia terbesar sebagai fokus kotak
+          const best = nonPersonObjects.sort(
+            (a, b) => b.bbox[2] * b.bbox[3] - a.bbox[2] * a.bbox[3]
+          )[0]
+          const vw = video.videoWidth
+          const vh = video.videoHeight
+          const [bx, by, bw, bh] = best.bbox
+          targetBox = {
+            x1: Math.max(0.02, bx / vw),
+            y1: Math.max(0.02, by / vh),
+            x2: Math.min(0.98, (bx + bw) / vw),
+            y2: Math.min(0.98, (by + bh) / vh),
+          }
+          boxRef.current = targetBox
+          setBbox(targetBox)
+          setObjectStatus('object-detected')
+        }
+
+        // 2. Potong frame sesuai area objek lalu kirim ke API sampah
         const vw = video.videoWidth
         const vh = video.videoHeight
-        const activeBox = boxRef.current
-        const sx = cropToBox ? Math.round(vw * activeBox.x1) : 0
-        const sy = cropToBox ? Math.round(vh * activeBox.y1) : 0
-        const sw = cropToBox ? Math.max(32, Math.round(vw * (activeBox.x2 - activeBox.x1))) : vw
-        const sh = cropToBox ? Math.max(32, Math.round(vh * (activeBox.y2 - activeBox.y1))) : vh
+        const sx = cropToBox ? Math.round(vw * targetBox.x1) : 0
+        const sy = cropToBox ? Math.round(vh * targetBox.y1) : 0
+        const sw = cropToBox ? Math.max(32, Math.round(vw * (targetBox.x2 - targetBox.x1))) : vw
+        const sh = cropToBox ? Math.max(32, Math.round(vh * (targetBox.y2 - targetBox.y1))) : vh
 
         canvas.width = sw
         canvas.height = sh
@@ -312,11 +314,15 @@ export function CameraTab({ threshold, topK, apiOnline, onRecordHistory }: Props
   const meta = result ? WASTE_BY_KEY[result.predicted_class] : undefined
   const cat = meta ? CATEGORY_STYLES[meta.category] : undefined
   const isValid = result ? result.confidence > threshold : false
-  const boxColor = result ? (isValid ? '#10B981' : '#F59E0B') : '#14B8A6'
+  const boxColor = result
+    ? isValid
+      ? '#10B981'
+      : '#F59E0B'
+    : '#14B8A6'
   const refPhoto = result ? CATEGORY_PHOTO[result.predicted_class] : undefined
   const boxLabel = result
     ? `${meta?.label ?? result.predicted_class} · ${(result.confidence * 100).toFixed(0)}%`
-    : 'Arahkan objek'
+    : 'Objek terdeteksi'
 
   return (
     <div className="grid gap-6 lg:grid-cols-12">
@@ -327,7 +333,7 @@ export function CameraTab({ threshold, topK, apiOnline, onRecordHistory }: Props
             <div>
               <h2 className="text-base font-bold text-[#0F172A]">Pemindaian Kamera Langsung</h2>
               <p className="text-xs text-[#64748B]">
-                Arahkan sampah ke kamera — foto tidak disimpan di perangkat maupun server
+                Hanya mendeteksi objek sampah — wajah dan latar belakang otomatis diabaikan
               </p>
             </div>
             <button
@@ -351,7 +357,6 @@ export function CameraTab({ threshold, topK, apiOnline, onRecordHistory }: Props
               className={`h-full w-full object-cover ${cameraActive ? 'block' : 'hidden'}`}
             />
             <canvas ref={captureCanvasRef} className="hidden" />
-            <canvas ref={analysisCanvasRef} className="hidden" />
 
             {!cameraActive && (
               <div className="flex h-full flex-col items-center justify-center p-6 text-center text-slate-300">
@@ -365,8 +370,21 @@ export function CameraTab({ threshold, topK, apiOnline, onRecordHistory }: Props
               </div>
             )}
 
-            {/* Dynamic YOLO-Style Bounding Box */}
-            {cameraActive && (
+            {/* Status kecil di atas saat belum ada objek / hanya wajah */}
+            {cameraActive && objectStatus !== 'object-detected' && (
+              <div className="pointer-events-none absolute left-3 top-3">
+                <span className="rounded-full bg-slate-900/75 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-md">
+                  {objectStatus === 'person-only'
+                    ? 'Wajah/orang diabaikan — arahkan sampah'
+                    : detectorReady
+                      ? 'Arahkan objek sampah ke kamera'
+                      : 'Menyiapkan filter objek...'}
+                </span>
+              </div>
+            )}
+
+            {/* Dynamic YOLO-Style Bounding Box — hanya muncul saat objek terdeteksi */}
+            {cameraActive && objectStatus === 'object-detected' && (
               <div
                 className="pointer-events-none absolute transition-all duration-150 ease-out"
                 style={{
@@ -410,7 +428,7 @@ export function CameraTab({ threshold, topK, apiOnline, onRecordHistory }: Props
               </div>
             )}
 
-            {cameraActive && result && (
+            {cameraActive && result && objectStatus === 'object-detected' && (
               <div className="pointer-events-none absolute right-3 top-3">
                 <span className="mono rounded-full bg-slate-900/75 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-md">
                   {result.inference_ms.toFixed(0)} ms
@@ -479,9 +497,15 @@ export function CameraTab({ threshold, topK, apiOnline, onRecordHistory }: Props
           <h3 className="text-base font-bold text-[#0F172A]">Hasil Pemindaian</h3>
           {!result ? (
             <div className="flex flex-1 flex-col items-center justify-center py-14 text-center">
-              <p className="text-sm font-bold text-[#475569]">Belum ada objek yang dipindai</p>
+              <p className="text-sm font-bold text-[#475569]">
+                {objectStatus === 'person-only'
+                  ? 'Wajah/orang tidak dipindai'
+                  : 'Belum ada objek yang dipindai'}
+              </p>
               <p className="mt-1.5 max-w-xs text-xs leading-5 text-[#64748B]">
-                Tekan <strong>Ambil Foto</strong> atau aktifkan <strong>Pindai Otomatis</strong> setelah kamera menyala.
+                {objectStatus === 'person-only'
+                  ? 'Arahkan objek sampah (seperti botol, kertas, atau kardus) ke depan kamera.'
+                  : 'Tekan Ambil Foto atau aktifkan Pindai Otomatis setelah kamera menyala.'}
               </p>
             </div>
           ) : (

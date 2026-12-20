@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
 import { AlertCircle, CheckCircle2, Download, Trash2 } from 'lucide-react'
+import jsPDF from 'jspdf'
+import autoTable from 'jspdf-autotable'
 import {
   CATEGORY_STYLES,
   WASTE_BY_KEY,
@@ -7,7 +9,6 @@ import {
   type WasteCategory,
 } from '../../data/wasteClasses'
 import {
-  exportHistoryToCsv,
   formatTimestamp,
   sourceLabel,
   type HistoryEntry,
@@ -80,6 +81,52 @@ export function MonitoringTab({ history, onClearHistory }: Props) {
       return true
     })
   }, [categoryFilter, history, onlyValid])
+
+  const handleDownloadPdf = (items: HistoryEntry[]) => {
+    const doc = new jsPDF()
+
+    // Header Laporan
+    doc.setFontSize(16)
+    doc.setTextColor(15, 23, 42)
+    doc.text('Laporan Pemilahan Sampah - Sortix', 14, 18)
+
+    doc.setFontSize(10)
+    doc.setTextColor(100, 116, 139)
+    doc.text(`Dicetak pada: ${new Date().toLocaleString('id-ID')}`, 14, 25)
+
+    // Ringkasan KPI
+    doc.setFontSize(10)
+    doc.setTextColor(15, 23, 42)
+    doc.text(
+      `Total Dipilah: ${kpis.total}  |  Tervalidasi: ${kpis.validCount} (${kpis.validRatio.toFixed(0)}%)  |  Rata-rata Keyakinan: ${kpis.avgConfidence.toFixed(1)}%  |  Kecepatan: ${kpis.avgLatency.toFixed(0)} ms`,
+      14,
+      33,
+    )
+
+    // Tabel Riwayat
+    autoTable(doc, {
+      startY: 40,
+      head: [['No', 'Jenis Sampah', 'Wadah ESG', 'Sumber', 'File', 'Keyakinan', 'Status', 'Waktu']],
+      body: items.map((item, idx) => {
+        const meta = WASTE_BY_KEY[item.predictedClass]
+        const cat = CATEGORY_STYLES[item.category]
+        return [
+          String(idx + 1),
+          meta?.label ?? item.predictedClass,
+          cat.label.split(' (')[0],
+          sourceLabel(item.source),
+          item.filename,
+          `${(item.confidence * 100).toFixed(1)}%`,
+          item.valid ? 'Valid' : 'Perlu Cek',
+          formatTimestamp(item.timestamp),
+        ]
+      }),
+      styles: { fontSize: 8, cellPadding: 2.5 },
+      headStyles: { fillColor: [13, 148, 136] },
+    })
+
+    doc.save('laporan-sortix.pdf')
+  }
 
   return (
     <div className="space-y-6">
@@ -185,10 +232,10 @@ export function MonitoringTab({ history, onClearHistory }: Props) {
             <button
               type="button"
               disabled={history.length === 0}
-              onClick={() => exportHistoryToCsv(filtered.length > 0 ? filtered : history)}
+              onClick={() => handleDownloadPdf(filtered.length > 0 ? filtered : history)}
               className="inline-flex items-center gap-1.5 rounded-full bg-[#0D9488] px-4 py-2 text-xs font-semibold text-white shadow-[0_8px_20px_-8px_rgba(13,148,136,0.7)] transition hover:bg-[#0F766E] disabled:opacity-50"
             >
-              <Download size={13} /> Unduh Laporan CSV
+              <Download size={13} /> Unduh Laporan PDF
             </button>
             <button
               type="button"

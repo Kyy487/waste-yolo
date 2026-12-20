@@ -43,6 +43,7 @@ export const SAMPLES: SampleItem[] = [
   { id: 'cardboard', label: 'Kardus Bekas', classKey: 'cardboard', image: '/samples/kardus.png' },
   { id: 'organic', label: 'Sisa Makanan', classKey: 'organic', image: '/samples/organik.png' },
   { id: 'metal', label: 'Kaleng Logam', classKey: 'metal', image: '/samples/logam.png' },
+  { id: 'battery', label: 'Baterai (B3)', classKey: 'battery', image: '/samples/baterai.png' },
 ];
 
 export const CLASS_ORDER = WASTE_CLASSES.map((item) => item.key);

@@ -4,7 +4,7 @@ import { Activity, AlertTriangle, ArrowRight, Camera, CheckCircle2, FileSpreadsh
 import { Link } from 'react-router-dom'
 import { CATEGORY_STYLES, SAMPLES, WASTE_BY_KEY } from '../../data/wasteClasses'
 import { fetchImageAsFile, predictImage, type ApiStatus, type PredictResponse } from '../../services/wasteApi'
-import { IsometricConveyorStage } from './IsometricConveyorStage'
+import { IsometricConveyorStage, type ActiveBin } from './IsometricConveyorStage'
 
 interface Props {
   onTryDemo: () => void
@@ -106,7 +106,13 @@ export function HeroSection({ onTryDemo, sandboxRef, apiStatus, compact = false 
     void handleSample(next)
   }
 
-  const activeBin: 'blue' | 'green' = activeClass.category === 'organic' ? 'green' : 'blue'
+  const activeBin: ActiveBin =
+    activeClass.category === 'organic'
+      ? 'green'
+      : activeClass.category === 'hazardous'
+      ? 'amber'
+      : 'blue'
+
   const statusText = loading ? 'Memindai...' : result ? 'Hasil siap' : 'Menunggu'
   const capCards = [
     { icon: Layers, title: 'Pemilahan di Sumber', desc: 'Identifikasi 9 kelas limbah sejak titik kumpul.' },
@@ -146,7 +152,16 @@ export function HeroSection({ onTryDemo, sandboxRef, apiStatus, compact = false 
       </div>
 
       <div className={compact ? 'col-span-12 min-h-0 overflow-hidden lg:col-span-6' : 'lg:col-span-6'} ref={sandboxRef}>
-        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: 'easeOut' }} className={compact ? 'relative flex h-full min-h-[280px] flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 shadow-[0_8px_30px_-10px_rgba(15,23,42,0.12)]' : 'relative flex h-full min-h-[430px] flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 shadow-[0_8px_30px_-10px_rgba(15,23,42,0.12)]'}>
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: 'easeOut' }}
+          className={
+            compact
+              ? 'relative flex h-full min-h-[340px] w-full flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 shadow-[0_8px_30px_-10px_rgba(15,23,42,0.12)]'
+              : 'relative flex aspect-[4/3] min-h-[420px] w-full flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 shadow-[0_8px_30px_-10px_rgba(15,23,42,0.12)]'
+          }
+        >
           <IsometricConveyorStage imageUrl={previewUrl} label={activeClass.label} scanning={loading} activeBin={activeBin} />
 
           <div className="relative z-10 flex h-full flex-col justify-between p-3.5">
@@ -187,12 +202,15 @@ export function HeroSection({ onTryDemo, sandboxRef, apiStatus, compact = false 
             </div>
 
             <div className="mt-auto flex flex-col gap-1.5">
-
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="flex flex-wrap justify-center gap-1.5">
                 {SAMPLES.map((s) => {
                   const active = selectedSample.id === s.id
                   return (
-                    <button key={s.id} onClick={() => void handleSample(s)} className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-center text-[11px] font-medium text-slate-800 backdrop-blur-md transition ${active ? 'border-[#0D9488] bg-white/85 ring-1 ring-[#0D9488]/30 shadow-sm' : 'border-white/75 bg-white/55 hover:bg-white/80'}`}>
+                    <button
+                      key={s.id}
+                      onClick={() => void handleSample(s)}
+                      className={`flex w-[32%] items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-center text-[11px] font-medium text-slate-800 backdrop-blur-md transition ${active ? 'border-[#0D9488] bg-white/85 ring-1 ring-[#0D9488]/30 shadow-sm' : 'border-white/75 bg-white/55 hover:bg-white/80'}`}
+                    >
                       <img src={s.image} alt={s.label} className="h-5 w-5 shrink-0 object-contain" />
                       <span className="truncate">{s.label}</span>
                     </button>
@@ -207,7 +225,6 @@ export function HeroSection({ onTryDemo, sandboxRef, apiStatus, compact = false 
                   </motion.div>
                 )}
               </AnimatePresence>
-
             </div>
           </div>
         </motion.div>
